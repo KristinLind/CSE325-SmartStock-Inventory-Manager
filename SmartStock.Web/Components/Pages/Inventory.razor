@@ -1,4 +1,5 @@
 @page "/inventory"
+@attribute [StreamRendering]
 @rendermode InteractiveServer
 @implements IDisposable
 @inject AuthService Auth
@@ -20,6 +21,7 @@
         @if (Auth.IsAuthenticated)
         {
             <button class="inventory-add-button"
+                    disabled="@isLoading"
                     @onclick="ShowAddForm">
                 + Add Product
             </button>
@@ -41,18 +43,39 @@
         </div>
     }
 
-    <div class="inventory-summary">
+    <div class="inventory-summary" aria-busy="@isLoading">
         <div class="inventory-summary-card">
             <span>Total Products</span>
-            <strong>@products.Count</strong>
+            @if (isLoading)
+            {
+                <span class="skeleton skeleton-number" aria-hidden="true"></span>
+            }
+            else
+            {
+                <strong>@products.Count</strong>
+            }
         </div>
         <div class="inventory-summary-card">
             <span>Low Stock Items</span>
-            <strong>@products.Count(p => p.Quantity < 5)</strong>
+            @if (isLoading)
+            {
+                <span class="skeleton skeleton-number" aria-hidden="true"></span>
+            }
+            else
+            {
+                <strong>@products.Count(p => p.IsLowStock)</strong>
+            }
         </div>
         <div class="inventory-summary-card">
             <span>Inventory Value</span>
-            <strong>@products.Sum(p => p.Price * p.Quantity).ToString("C")</strong>
+            @if (isLoading)
+            {
+                <span class="skeleton skeleton-number" aria-hidden="true"></span>
+            }
+            else
+            {
+                <strong>@products.Sum(p => p.Price * p.Quantity).ToString("C")</strong>
+            }
         </div>
     </div>
 
@@ -158,10 +181,23 @@
         </div>
         <div class="inventory-table-heading">
             <h2>Product Inventory</h2>
-            <span>@FilteredProducts.Count of @products.Count products</span>
+            @if (isLoading)
+            {
+                <span class="skeleton skeleton-line" aria-hidden="true"></span>
+            }
+            else
+            {
+                <span>@FilteredProducts.Count of @products.Count products</span>
+            }
         </div>
 
         <div class="inventory-table-scroll">
+            @if (isLoading)
+            {
+                <LoadingSkeleton Rows="6" Columns="7" Label="Loading inventory" />
+            }
+            else
+            {
             <table class="inventory-table">
                 <thead>
                     <tr>
@@ -197,7 +233,7 @@
                                 {
                                     <span class="stock-badge out-of-stock">Out of Stock</span>
                                 }
-                                else if (product.Quantity < 5)
+                                else if (product.IsLowStock)
                                 {
                                     <span class="stock-badge low-stock">Low Stock</span>
                                 }
@@ -305,9 +341,10 @@
                     }
                 </tbody>
             </table>
+            }
         </div>
 
-        @if (FilteredProducts.Count == 0)
+        @if (!isLoading && FilteredProducts.Count == 0)
         {
             <p class="inventory-empty">No matching products. Try a different search or category, or add a new product.</p>
         }
@@ -317,6 +354,7 @@
 @code {
     private List<InventoryProduct> products = new();
     private List<Category> dbCategories = new();
+    private bool isLoading = true;
 
     private readonly (string Path, string Label)[] imageOptions = new[]
     {
@@ -354,19 +392,28 @@
 
     private async Task LoadFromDatabaseAsync()
     {
-        dbCategories = await CategorySvc.GetAllAsync();
-        var dbProducts = await ProductSvc.GetAllAsync();
-        products = dbProducts.Select(p => new InventoryProduct
+        isLoading = true;
+        try
         {
-            Id = p.Id,
-            Name = p.Name,
-            Sku = p.Sku,
-            Image = p.ImageUrl,
-            CategoryId = p.CategoryId,
-            Category = p.Category?.Name ?? "Small Kitchen Appliances",
-            Price = p.Price,
-            Quantity = p.Quantity
-        }).ToList();
+            dbCategories = await CategorySvc.GetAllAsync();
+            var dbProducts = await ProductSvc.GetAllAsync();
+            products = dbProducts.Select(p => new InventoryProduct
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Sku = p.Sku,
+                Image = p.ImageUrl,
+                CategoryId = p.CategoryId,
+                Category = p.Category?.Name ?? "Small Kitchen Appliances",
+                Price = p.Price,
+                Quantity = p.Quantity,
+                ReorderLevel = p.ReorderLevel
+            }).ToList();
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private void HandleAuthStateChanged()
@@ -589,6 +636,9 @@
         public string Category { get; set; } = "";
         public decimal Price { get; set; }
         public int Quantity { get; set; }
+        public int ReorderLevel { get; set; }
+        // Keeps this page's stock metric and badge aligned with the product reorder level.
+        public bool IsLowStock => Quantity <= ReorderLevel;
     }
 
     private int? productToDeleteId;

@@ -192,9 +192,19 @@
                     </div>
                 }
 
-                <button type="submit" class="login-button">
-                    @(isRegisterMode ? "Create Account" : "Sign In")
+                <button type="submit" class="login-button" disabled="@isSubmitting">
+                    @(isSubmitting
+                        ? (isRegisterMode ? "Creating account..." : "Signing in...")
+                        : (isRegisterMode ? "Create Account" : "Sign In"))
                 </button>
+
+                @if (isSubmitting)
+                {
+                    <div class="action-progress" role="status" aria-live="polite">
+                        <span class="skeleton skeleton-action-progress" aria-hidden="true"></span>
+                        <span>@(isRegisterMode ? "Creating your account..." : "Signing in...")</span>
+                    </div>
+                }
 
                 @if (!string.IsNullOrEmpty(errorMessage))
                 {
@@ -267,6 +277,7 @@
     private bool isRegisterMode;
     private bool showPassword;
     private bool showConfirmPassword;
+    private bool isSubmitting;
 
     private string fullName = "";
     private string email = "";
@@ -319,38 +330,49 @@
 
     private async Task HandleSubmitAsync()
     {
+        if (isSubmitting)
+            return;
+
+        isSubmitting = true;
         errorMessage = "";
         message = "";
 
-        if (isRegisterMode)
+        try
         {
-            var (success, error) = await Auth.RegisterAsync(
-                fullName, email, password, confirmPassword);
-
-            if (!success)
+            if (isRegisterMode)
             {
-                errorMessage = error ?? "Registration failed.";
-                return;
+                var (success, error) = await Auth.RegisterAsync(
+                    fullName, email, password, confirmPassword);
+
+                if (!success)
+                {
+                    errorMessage = error ?? "Registration failed.";
+                    return;
+                }
             }
+            else
+            {
+                var (success, error) = await Auth.LoginAsync(email, password);
+
+                if (!success)
+                {
+                    errorMessage = error ?? "Sign in failed.";
+                    return;
+                }
+            }
+
+            var target = !string.IsNullOrWhiteSpace(ReturnUrl)
+                         && ReturnUrl.StartsWith('/')
+                         && !ReturnUrl.StartsWith("//")
+                ? ReturnUrl
+                : "/inventory";
+
+            Nav.NavigateTo(target);
         }
-        else
+        finally
         {
-            var (success, error) = await Auth.LoginAsync(email, password);
-
-            if (!success)
-            {
-                errorMessage = error ?? "Sign in failed.";
-                return;
-            }
+            isSubmitting = false;
         }
-
-        var target = !string.IsNullOrWhiteSpace(ReturnUrl)
-                     && ReturnUrl.StartsWith('/')
-                     && !ReturnUrl.StartsWith("//")
-            ? ReturnUrl
-            : "/inventory";
-
-        Nav.NavigateTo(target);
     }
 
     private async Task HandleLogoutAsync()

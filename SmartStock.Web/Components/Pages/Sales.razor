@@ -1,4 +1,5 @@
 @page "/sales"
+@attribute [StreamRendering]
 @using System.ComponentModel.DataAnnotations
 @implements IDisposable
 @inject ProductService Products
@@ -24,6 +25,16 @@
         <div class="alert alert-warning d-flex justify-content-between align-items-center mb-4">
             <span><strong>Read-Only View:</strong> You can view recent sales below. Sign in to record a new sale.</span>
             <a class="btn btn-sm btn-warning fw-bold" href="login?returnUrl=/sales">Sign In</a>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <div class="loading-form" role="status" aria-label="Loading sale form">
+            <span class="visually-hidden">Loading sale form</span>
+            <span class="skeleton skeleton-label" aria-hidden="true"></span>
+            <span class="skeleton skeleton-input" aria-hidden="true"></span>
+            <span class="skeleton skeleton-label" aria-hidden="true"></span>
+            <span class="skeleton skeleton-input" aria-hidden="true"></span>
         </div>
     }
     else
@@ -61,7 +72,12 @@
     }
 
     <h4 class="mt-4">Recent sales</h4>
-    @if (recent.Count == 0)
+    <div aria-busy="@isLoading">
+    @if (isLoading)
+    {
+        <LoadingSkeleton Rows="5" Columns="5" Label="Loading recent sales" />
+    }
+    else if (recent.Count == 0)
     {
         <p><em>No sales recorded yet.</em></p>
     }
@@ -85,6 +101,7 @@
             </tbody>
         </table>
     }
+    </div>
 </div>
 
 @code {
@@ -102,6 +119,7 @@
     private List<Sale> recent = new();
     private string? message;
     private string? error;
+    private bool isLoading = true;
 
     private Product? selected => sellable.FirstOrDefault(p => p.Id == form.ProductId);
 
@@ -118,9 +136,17 @@
 
     private async Task LoadAsync()
     {
-        var all = await Products.GetAllAsync();
-        sellable = all.Where(p => p.Quantity > 0).ToList();
-        recent = await SalesSvc.GetRecentAsync(10);
+        isLoading = true;
+        try
+        {
+            var all = await Products.GetAllAsync();
+            sellable = all.Where(p => p.Quantity > 0).ToList();
+            recent = await SalesSvc.GetRecentAsync(10);
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private async Task RecordAsync()

@@ -4,11 +4,15 @@ using SmartStock.Models;
 
 namespace SmartStock.Services;
 
-public class SaleService(IDbContextFactory<SmartStockDbContext> factory)
+public class SaleService(
+    IDbContextFactory<SmartStockDbContext> factory,
+    AuthService auth)
 {
 
 public async Task<(List<Sale> Sales, decimal Total)> CheckoutAsync(IEnumerable<CartItem> cartItems)
 {
+    EnsureAuthenticated();
+
     var lines = cartItems.ToList();
     if (lines.Count == 0)
         throw new InvalidOperationException("The cart is empty.");
@@ -57,6 +61,8 @@ public async Task<(List<Sale> Sales, decimal Total)> CheckoutAsync(IEnumerable<C
 
     public async Task<Sale> RecordSaleAsync(int productId, int quantity)
     {
+        EnsureAuthenticated();
+
         if (quantity <= 0)
             throw new InvalidOperationException("Quantity must be at least 1.");
 
@@ -84,6 +90,13 @@ public async Task<(List<Sale> Sales, decimal Total)> CheckoutAsync(IEnumerable<C
 
         sale.Product = product;
         return sale;
+    }
+
+    // Called by both sale entry points before they persist sales or change stock.
+    private void EnsureAuthenticated()
+    {
+        if (!auth.IsAuthenticated)
+            throw new InvalidOperationException("You must be signed in to record a sale.");
     }
 
     public async Task<List<Sale>> GetRecentAsync(int count = 10)

@@ -1,4 +1,5 @@
 @page "/products"
+@attribute [StreamRendering]
 @inject CartService CartSvc
 @implements IDisposable
 @inject ProductService ProductSvc
@@ -57,7 +58,12 @@
             </div>
         </div>
 
-        @if (items.Count == 0)
+        <div aria-busy="@isLoading">
+        @if (isLoading)
+        {
+            <LoadingSkeleton Rows="6" Columns="8" Label="Loading products" />
+        }
+        else if (items.Count == 0)
         {
             <p><em>No products found.</em></p>
         }
@@ -120,6 +126,7 @@
                 </tbody>
             </table>
         }
+        </div>
     </div>
 
 @code {
@@ -130,6 +137,7 @@
     private string stockFilter = "all";
     private int? confirmId;
     private string? error;
+    private bool isLoading = true;
 
     private string? cartMessage;
 
@@ -142,8 +150,15 @@
     protected override async Task OnInitializedAsync()
     {
         Auth.OnAuthStateChanged += HandleAuthStateChanged;
-        categories = await CategorySvc.GetAllAsync();
-        await LoadAsync();
+        try
+        {
+            categories = await CategorySvc.GetAllAsync();
+            items = await ProductSvc.GetAllAsync(search, categoryFilter, stockFilter);
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private void HandleAuthStateChanged()
@@ -152,8 +167,18 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private async Task LoadAsync() =>
-        items = await ProductSvc.GetAllAsync(search, categoryFilter, stockFilter);
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        try
+        {
+            items = await ProductSvc.GetAllAsync(search, categoryFilter, stockFilter);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
 
     private async Task DeleteAsync(int id)
     {

@@ -1,4 +1,5 @@
 ﻿@page "/weather"
+@attribute [StreamRendering]
 
 <PageTitle>Weather</PageTitle>
 
@@ -8,7 +9,7 @@
 
 @if (forecasts == null)
 {
-    <p><em>Loading...</em></p>
+    <LoadingSkeleton Rows="5" Columns="4" Label="Loading weather forecast" />
 }
 else
 {

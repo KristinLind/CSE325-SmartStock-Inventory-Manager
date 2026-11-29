@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject CartService CartSvc
 @inject SaleService SalesSvc
+@inject AuthService Auth
 
 <PageTitle>Cart</PageTitle>
 
@@ -16,12 +17,21 @@
     <div class="alert alert-danger">@error</div>
 }
 
+@if (!Auth.IsAuthenticated)
+{
+    <div class="alert alert-warning" role="status">
+        Sign in is required to complete checkout.
+        <a href="/login?returnUrl=/cart" class="alert-link">Sign In</a>
+    </div>
+}
+
 @if (CartSvc.Items.Count == 0)
 {
     <p><em>Your cart is empty.</em> <a href="products">Browse products</a></p>
 }
 else
 {
+    <div aria-busy="@busy">
     <table class="table table-striped align-middle">
         <thead>
             <tr>
@@ -58,10 +68,18 @@ else
         </tfoot>
     </table>
 
-    <button class="btn btn-primary" disabled="@busy" @onclick="CheckoutAsync">
+    <button class="btn btn-primary" disabled="@(busy || !Auth.IsAuthenticated)" @onclick="CheckoutAsync">
         @(busy ? "Processing..." : "Checkout")
     </button>
     <button class="btn btn-secondary" disabled="@busy" @onclick="CartSvc.Clear">Clear cart</button>
+    @if (busy)
+    {
+        <div class="action-progress" role="status" aria-live="polite">
+            <span class="skeleton skeleton-action-progress" aria-hidden="true"></span>
+            <span>Processing your checkout...</span>
+        </div>
+    }
+    </div>
 }
 
 @code {
@@ -69,11 +87,21 @@ else
     private string? success;
     private bool busy;
 
-    protected override void OnInitialized() => CartSvc.OnChange += Refresh;
+    protected override void OnInitialized()
+    {
+        CartSvc.OnChange += Refresh;
+        Auth.OnAuthStateChanged += HandleAuthStateChanged;
+    }
 
     private void Refresh() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => CartSvc.OnChange -= Refresh;
+    private void HandleAuthStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        CartSvc.OnChange -= Refresh;
+        Auth.OnAuthStateChanged -= HandleAuthStateChanged;
+    }
 
     private void ChangeQuantity(int productId, ChangeEventArgs e)
     {
@@ -84,13 +112,18 @@ else
 
     private async Task CheckoutAsync()
     {
+        if (!Auth.IsAuthenticated)
+        {
+            error = "You must be signed in to record a sale.";
+            return;
+        }
+
         error = null;
         success = null;
         busy = true;
 
         try
         {
-            // Use the same sign-in check as your Sales page before this line
             var (sales, total) = await SalesSvc.CheckoutAsync(CartSvc.Items.ToList());
             success = $"Sale complete: {sales.Count} product(s), total {total:C}. Stock has been updated.";
             CartSvc.Clear();
