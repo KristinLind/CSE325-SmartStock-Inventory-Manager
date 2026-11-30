@@ -1,5 +1,6 @@
 @page "/products/new"
 @page "/products/edit/{Id:int}"
+@attribute [StreamRendering]
 @implements IDisposable
 @inject ProductService Products
 @inject CategoryService Categories
@@ -18,6 +19,20 @@
             <p class="mb-3">You must be signed in to @(IsNew ? "add a new product" : "edit a product").</p>
             <a class="btn btn-primary me-2" href="login?returnUrl=/products">Sign In</a>
             <a class="btn btn-secondary" href="products">Back to Products</a>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <div class="loading-form" role="status" aria-label="Loading product form">
+            <span class="visually-hidden">Loading product form</span>
+            <span class="skeleton skeleton-label" aria-hidden="true"></span>
+            <span class="skeleton skeleton-input" aria-hidden="true"></span>
+            <span class="skeleton skeleton-label" aria-hidden="true"></span>
+            <span class="skeleton skeleton-input" aria-hidden="true"></span>
+            <span class="skeleton skeleton-label" aria-hidden="true"></span>
+            <span class="skeleton skeleton-input" aria-hidden="true"></span>
+            <span class="skeleton skeleton-label" aria-hidden="true"></span>
+            <span class="skeleton skeleton-input" aria-hidden="true"></span>
         </div>
     }
     else if (notFound)
@@ -84,19 +99,27 @@
     private List<Category> categories = new();
     private string? error;
     private bool notFound;
+    private bool isLoading = true;
 
     private bool IsNew => Id is null;
 
     protected override async Task OnInitializedAsync()
     {
         Auth.OnAuthStateChanged += HandleAuthStateChanged;
-        categories = await Categories.GetAllAsync();
-
-        if (Id is not null)
+        try
         {
-            var existing = await Products.GetByIdAsync(Id.Value);
-            if (existing is null) notFound = true;
-            else product = existing;
+            categories = await Categories.GetAllAsync();
+
+            if (Id is not null)
+            {
+                var existing = await Products.GetByIdAsync(Id.Value);
+                if (existing is null) notFound = true;
+                else product = existing;
+            }
+        }
+        finally
+        {
+            isLoading = false;
         }
     }
 

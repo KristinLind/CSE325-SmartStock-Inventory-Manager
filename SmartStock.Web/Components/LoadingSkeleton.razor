@@ -1,0 +1,21 @@
+@* Shared table placeholders rendered by data-backed pages while their async loads run. *@
+<div class="loading-skeleton" role="status" aria-label="@Label">
+    <span class="visually-hidden">@Label</span>
+    @for (var row = 0; row < Rows; row++)
+    {
+        <div class="loading-skeleton-row"
+             style="--loading-skeleton-columns: @Columns"
+             aria-hidden="true">
+            @for (var column = 0; column < Columns; column++)
+            {
+                <span class="skeleton skeleton-line"></span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Rows { get; set; } = 5;
+    [Parameter] public int Columns { get; set; } = 5;
+    [Parameter] public string Label { get; set; } = "Loading";
+}
