@@ -33,11 +33,18 @@ builder.Services.AddDbContextFactory<SmartStockDbContext>(options =>
     }
 });
 
+builder.Services.AddHttpClient(DummyJsonProductService.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri("https://dummyjson.com/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<SaleService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CartService>();
+builder.Services.AddScoped<DummyJsonProductService>();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()

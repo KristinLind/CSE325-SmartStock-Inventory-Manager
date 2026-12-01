@@ -7,6 +7,7 @@
 @inject CategoryService CategorySvc
 @inject NavigationManager Nav
 @inject CartService CartSvc
+@inject DummyJsonProductService DummyJsonSvc
 
 <PageTitle>SmartStock | Inventory Management</PageTitle>
 
@@ -20,11 +21,19 @@
 
         @if (Auth.IsAuthenticated)
         {
-            <button class="inventory-add-button"
-                    disabled="@isLoading"
-                    @onclick="ShowAddForm">
-                + Add Product
-            </button>
+            <div class="inventory-header-actions">
+                <button type="button"
+                        class="inventory-sync-button"
+                        disabled="@(isLoading || isSyncing)"
+                        @onclick="SyncDummyJsonAsync">
+                    @(isSyncing ? "Syncing DummyJSON..." : "Sync DummyJSON")
+                </button>
+                <button class="inventory-add-button"
+                        disabled="@(isLoading || isSyncing)"
+                        @onclick="ShowAddForm">
+                    + Add Product
+                </button>
+            </div>
         }
         else
         {
@@ -99,6 +108,10 @@
                     <label for="product-image">Product Image</label>
                     <select id="product-image" @bind="formImage">
                         <option value="">No image</option>
+                        @if (!string.IsNullOrWhiteSpace(formImage) && !imageOptions.Any(i => i.Path == formImage))
+                        {
+                            <option value="@formImage">External image (DummyJSON)</option>
+                        }
                         @foreach (var image in imageOptions)
                         {
                             <option value="@image.Path">@image.Label</option>
@@ -151,6 +164,13 @@
                 </button>
             </div>
         </section>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(syncMessage))
+    {
+        <div class="inventory-success-banner" role="status">
+            <span>@syncMessage</span>
+        </div>
     }
 
     @if (!string.IsNullOrWhiteSpace(errorMessage))
@@ -355,6 +375,8 @@
     private List<InventoryProduct> products = new();
     private List<Category> dbCategories = new();
     private bool isLoading = true;
+    private bool isSyncing;
+    private string syncMessage = "";
 
     private readonly (string Path, string Label)[] imageOptions = new[]
     {
@@ -456,6 +478,40 @@
     private decimal formPrice;
     private int formQuantity;
     private string errorMessage = "";
+
+    private async Task SyncDummyJsonAsync()
+    {
+        if (!Auth.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login?returnUrl=/inventory");
+            return;
+        }
+
+        if (isSyncing)
+            return;
+
+        isSyncing = true;
+        errorMessage = "";
+        syncMessage = "";
+
+        try
+        {
+            var result = await DummyJsonSvc.SyncKitchenProductsAsync();
+            syncMessage = result.AddedCount == 0 && result.UpdatedCount == 0
+                ? $"DummyJSON kitchen catalog is already up to date ({result.TotalFetched} products checked)."
+                : $"Synced DummyJSON kitchen products: {result.AddedCount} added, {result.UpdatedCount} updated, {result.SkippedCount} unchanged.";
+
+            await LoadFromDatabaseAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSyncing = false;
+        }
+    }
 
     private void ShowAddForm()
     {
@@ -1023,5 +1079,42 @@
         .inventory-cart-button:disabled {
             opacity: 0.5;
             cursor: not-allowed;
+        }
+
+        .inventory-header-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .inventory-sync-button {
+            background: white;
+            color: #172a46;
+            border: 2px solid #172a46;
+            border-radius: 9px;
+            padding: 11px 18px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .inventory-sync-button:hover:not(:disabled) {
+            background: #f1f5f9;
+        }
+
+        .inventory-sync-button:disabled,
+        .inventory-add-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .inventory-success-banner {
+            background: #ecfdf5;
+            border: 1px solid #10b981;
+            color: #065f46;
+            padding: 14px 20px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            font-size: 0.95rem;
+            font-weight: 600;
         }
     </style>
