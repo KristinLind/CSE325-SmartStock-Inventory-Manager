@@ -10,7 +10,7 @@
     <div class="smartstock-top-row">
 
         <div>
-            <NavLink class="smartstock-brand"
+            <NavLink class="smartstock-brand" @onclick="CloseMenu"
                      href=""
                      Match="NavLinkMatch.All">
                 SmartStock
@@ -46,27 +46,57 @@
 
     </div>
 
+    <div class="smartstock-mobile-controls">
+        <NavLink href="cart"
+                 class="smartstock-mobile-cart"
+                 @onclick="CloseMenu"
+                 aria-label="@($"Shopping cart, {CartSvc.ItemCount} items")">
+            <svg width="23" height="23" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor"
+                 stroke-width="2" aria-hidden="true">
+                <circle cx="9" cy="21" r="1" />
+                <circle cx="20" cy="21" r="1" />
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+            </svg>
+            <span class="badge rounded-pill bg-warning text-dark">
+                @CartSvc.ItemCount
+            </span>
+        </NavLink>
+
+        <button type="button"
+                class="smartstock-menu-toggle"
+                aria-label="@(menuOpen ? "Close navigation menu" : "Open navigation menu")"
+                aria-expanded="@(menuOpen ? "true" : "false")"
+                aria-controls="smartstock-main-nav"
+                @ref="menuButton"
+                @onclick="ToggleMenu">
+            <span aria-hidden="true">@(menuOpen ? "✕" : "☰")</span>
+        </button>
+    </div>
+
     <!-- BOTTOM ROW: Main navigation -->
-    <nav class="smartstock-links"
+    <nav id="smartstock-main-nav"
+         class="smartstock-links @(menuOpen ? "menu-open" : "")"
+         @onkeydown="HandleMenuKeyDown"
          aria-label="Main navigation">
 
-        <NavLink href="" Match="NavLinkMatch.All">
+        <NavLink href="" Match="NavLinkMatch.All" @onclick="CloseMenu">
             Dashboard
         </NavLink>
 
-        <NavLink href="inventory">
+        <NavLink href="inventory" @onclick="CloseMenu">
             Inventory
         </NavLink>
 
-        <NavLink href="products">
+        <NavLink href="products" @onclick="CloseMenu">
             Products
         </NavLink>
 
-        <NavLink href="categories">
+        <NavLink href="categories" @onclick="CloseMenu">
             Categories
         </NavLink>
 
-        <NavLink href="sales">
+        <NavLink href="sales" @onclick="CloseMenu">
             Record Sale
         </NavLink>
 
@@ -100,6 +130,29 @@
 </div>
 
 @code {
+    private bool menuOpen;
+    private ElementReference menuButton;
+
+    private void ToggleMenu()
+    {
+        menuOpen = !menuOpen;
+    }
+
+    private void CloseMenu()
+    {
+        menuOpen = false;
+    }
+
+    private async Task HandleMenuKeyDown(
+        Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && menuOpen)
+        {
+            CloseMenu();
+            await menuButton.FocusAsync();
+        }
+    }
+
     protected override void OnInitialized()
     {
         CartSvc.OnChange += Refresh;
@@ -118,6 +171,7 @@
 
     private async Task HandleLogoutAsync()
     {
+        CloseMenu();
         await Auth.LogoutAsync();
         Nav.NavigateTo("/login");
     }
