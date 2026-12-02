@@ -5,6 +5,7 @@
 @inject ProductService ProductSvc
 @inject CategoryService CategorySvc
 @inject AuthService Auth
+@inject DummyJsonProductService DummyJsonSvc
 
 <PageTitle>Products</PageTitle>
 
@@ -13,7 +14,15 @@
         <h1>Products</h1>
         @if (Auth.IsAuthenticated)
         {
-            <a class="btn btn-primary" href="products/new">+ Add product</a>
+            <div class="d-flex gap-2">
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        disabled="@(isLoading || isSyncing)"
+                        @onclick="SyncDummyJsonAsync">
+                    @(isSyncing ? "Importing products..." : "Import DummyJSON Products")
+                </button>
+                <a class="btn btn-primary" href="products/new">+ Add product</a>
+            </div>
         }
         else
         {
@@ -28,6 +37,20 @@
                 products.</span>
                 <a class="btn btn-sm btn-warning fw-bold" href="login?returnUrl=/products">Sign In</a>
             </div>
+        }
+
+        @if (Auth.IsAuthenticated && (Saved == "updated" || Saved == "added"))
+        {
+            <div class="alert alert-success" role="status">
+                @(Saved == "updated"
+                    ? "Product updated successfully."
+                    : "Product added successfully.")
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(syncMessage))
+        {
+            <div class="alert alert-success" role="status">@syncMessage</div>
         }
 
         @if (!string.IsNullOrEmpty(error))
@@ -130,6 +153,9 @@
     </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "saved")]
+    public string? Saved { get; set; }
+
     private List<Product> items = new();
     private List<Category> categories = new();
     private string search = "";
@@ -137,7 +163,9 @@
     private string stockFilter = "all";
     private int? confirmId;
     private string? error;
+    private string? syncMessage;
     private bool isLoading = true;
+    private bool isSyncing;
 
     private string? cartMessage;
 
@@ -177,6 +205,35 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private async Task SyncDummyJsonAsync()
+    {
+        if (!Auth.IsAuthenticated || isSyncing)
+            return;
+
+        isSyncing = true;
+        error = null;
+        syncMessage = null;
+
+        try
+        {
+            var result = await DummyJsonSvc.SyncKitchenProductsAsync();
+            syncMessage = result.AddedCount == 0
+                ? $"No new products added. {result.TotalFetched} products checked, {result.SkippedCount} skipped. Existing inventory was preserved."
+                : $"Import complete: {result.AddedCount} new products added, {result.SkippedCount} skipped. Existing inventory was preserved.";
+
+            categories = await CategorySvc.GetAllAsync();
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isSyncing = false;
         }
     }
 

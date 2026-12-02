@@ -7,6 +7,7 @@
 @inject CategoryService CategorySvc
 @inject NavigationManager Nav
 @inject CartService CartSvc
+@inject DummyJsonProductService DummyJsonSvc
 
 <PageTitle>SmartStock | Inventory Management</PageTitle>
 
@@ -20,11 +21,19 @@
 
         @if (Auth.IsAuthenticated)
         {
-            <button class="inventory-add-button"
-                    disabled="@isLoading"
-                    @onclick="ShowAddForm">
-                + Add Product
-            </button>
+            <div class="inventory-header-actions">
+                <button type="button"
+                        class="inventory-sync-button"
+                        disabled="@(isLoading || isSyncing)"
+                        @onclick="SyncDummyJsonAsync">
+                    @(isSyncing ? "Importing products..." : "Import DummyJSON Products")
+                </button>
+                <button class="inventory-add-button"
+                        disabled="@(isLoading || isSyncing)"
+                        @onclick="ShowAddForm">
+                    + Add Product
+                </button>
+            </div>
         }
         else
         {
@@ -87,7 +96,7 @@
             <div class="inventory-form-grid">
                 <div>
                     <label for="product-name">Product Name</label>
-                    <input id="product-name" @bind="formName" />
+                    <input id="product-name" @ref="productNameInput" @bind="formName" />
                 </div>
 
                 <div>
@@ -99,6 +108,10 @@
                     <label for="product-image">Product Image</label>
                     <select id="product-image" @bind="formImage">
                         <option value="">No image</option>
+                        @if (!string.IsNullOrWhiteSpace(formImage) && !imageOptions.Any(i => i.Path == formImage))
+                        {
+                            <option value="@formImage">External image (DummyJSON)</option>
+                        }
                         @foreach (var image in imageOptions)
                         {
                             <option value="@image.Path">@image.Label</option>
@@ -132,6 +145,15 @@
                            min="0"
                            @bind="formQuantity" />
                 </div>
+
+                <div>
+                    <label for="product-reorder">Reorder Level</label>
+                    <input id="product-reorder"
+                           type="number"
+                           min="0"
+                           max="1000000"
+                           @bind="formReorderLevel" />
+                </div>
             </div>
 
             @if (!string.IsNullOrEmpty(errorMessage))
@@ -141,16 +163,32 @@
 
             <div class="inventory-form-actions">
                 <button class="inventory-save-button"
+                        disabled="@isSaving"
                         @onclick="SaveProduct">
                     @(editingId == null ? "Save Product" : "Update Product")
                 </button>
 
                 <button class="inventory-cancel-button"
+                        disabled="@isSaving"
                         @onclick="CancelForm">
                     Cancel
                 </button>
             </div>
         </section>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(saveMessage))
+    {
+        <div class="inventory-success-banner" role="status">
+            <span>@saveMessage</span>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(syncMessage))
+    {
+        <div class="inventory-success-banner" role="status">
+            <span>@syncMessage</span>
+        </div>
     }
 
     @if (!string.IsNullOrWhiteSpace(errorMessage))
@@ -191,7 +229,14 @@
             }
         </div>
 
-        <div class="inventory-table-scroll">
+        <div class="inventory-scroll-hint">
+            Scroll horizontally to view all product information and actions.
+        </div>
+
+        <div class="inventory-table-scroll"
+             tabindex="0"
+             role="region"
+             aria-label="Scrollable product inventory">
             @if (isLoading)
             {
                 <LoadingSkeleton Rows="6" Columns="7" Label="Loading inventory" />
@@ -355,6 +400,8 @@
     private List<InventoryProduct> products = new();
     private List<Category> dbCategories = new();
     private bool isLoading = true;
+    private bool isSyncing;
+    private string syncMessage = "";
 
     private readonly (string Path, string Label)[] imageOptions = new[]
     {
@@ -448,6 +495,20 @@
         .ToList();
 
     private bool showForm;
+    private bool focusProductName;
+    private bool isSaving;
+    private ElementReference productNameInput;
+    private int formReorderLevel = 5;
+    private string saveMessage = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (showForm && focusProductName)
+        {
+            focusProductName = false;
+            await productNameInput.FocusAsync();
+        }
+    }
     private int? editingId;
     private string formName = "";
     private string formSku = "";
@@ -456,6 +517,40 @@
     private decimal formPrice;
     private int formQuantity;
     private string errorMessage = "";
+
+    private async Task SyncDummyJsonAsync()
+    {
+        if (!Auth.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login?returnUrl=/inventory");
+            return;
+        }
+
+        if (isSyncing)
+            return;
+
+        isSyncing = true;
+        errorMessage = "";
+        syncMessage = "";
+
+        try
+        {
+            var result = await DummyJsonSvc.SyncKitchenProductsAsync();
+            syncMessage = result.AddedCount == 0
+                ? $"No new products added. {result.TotalFetched} products checked, {result.SkippedCount} skipped. Existing inventory was preserved."
+                : $"Import complete: {result.AddedCount} new products added, {result.SkippedCount} skipped. Existing inventory was preserved.";
+
+            await LoadFromDatabaseAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSyncing = false;
+        }
+    }
 
     private void ShowAddForm()
     {
@@ -472,8 +567,12 @@
         formCategoryId = dbCategories.FirstOrDefault()?.Id ?? 0;
         formPrice = 0;
         formQuantity = 0;
+        formReorderLevel = 5;
         errorMessage = "";
+        saveMessage = "";
+        syncMessage = "";
         showForm = true;
+        focusProductName = true;
     }
 
     private InventoryProduct? selectedProduct;
@@ -525,12 +624,21 @@
         formCategoryId = product.CategoryId;
         formPrice = product.Price;
         formQuantity = product.Quantity;
+        formReorderLevel = product.ReorderLevel;
         errorMessage = "";
+        saveMessage = "";
+        syncMessage = "";
         showForm = true;
+        focusProductName = true;
     }
 
     private async Task SaveProduct()
     {
+        if (isSaving)
+            return;
+
+        saveMessage = "";
+        syncMessage = "";
         if (!Auth.IsAuthenticated)
         {
             Nav.NavigateTo("/login?returnUrl=/inventory");
@@ -556,11 +664,15 @@
             return;
         }
 
-        if (formPrice <= 0 || formQuantity < 0)
+        if (formPrice < 0.01m || formPrice > 1000000m
+            || formQuantity < 0 || formQuantity > 1000000
+            || formReorderLevel < 0 || formReorderLevel > 1000000)
         {
-            errorMessage = "Price must be greater than 0 and quantity cannot be negative.";
+            errorMessage = "Enter a valid price, quantity, and reorder level.";
             return;
         }
+
+        isSaving = true;
 
         try
         {
@@ -577,7 +689,15 @@
             }
             else
             {
-                entity = await ProductSvc.GetByIdAsync(editingId.Value) ?? new Product { Id = editingId.Value };
+                var existing = await ProductSvc.GetByIdAsync(editingId.Value);
+
+                if (existing == null)
+                {
+                    errorMessage = "This product no longer exists. Refresh the inventory and try again.";
+                    return;
+                }
+
+                entity = existing;
             }
 
             entity.Name = formName.Trim();
@@ -586,10 +706,16 @@
             entity.CategoryId = formCategoryId;
             entity.Price = formPrice;
             entity.Quantity = formQuantity;
+            entity.ReorderLevel = formReorderLevel;
 
+            var wasEditing = editingId.HasValue;
             await ProductSvc.SaveAsync(entity);
             await LoadFromDatabaseAsync();
             CancelForm();
+
+            saveMessage = wasEditing
+                ? $"{entity.Name} was updated successfully."
+                : $"{entity.Name} was added successfully.";
         }
         catch (InvalidOperationException ex)
         {
@@ -598,6 +724,10 @@
         catch
         {
             errorMessage = "Unable to save the product. Please try again.";
+        }
+        finally
+        {
+            isSaving = false;
         }
     }
 
@@ -621,6 +751,7 @@
 
     private void CancelForm()
     {
+        focusProductName = false;
         showForm = false;
         editingId = null;
         errorMessage = "";
@@ -1024,4 +1155,235 @@
             opacity: 0.5;
             cursor: not-allowed;
         }
-    </style>
+
+        .inventory-header-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .inventory-sync-button {
+            background: white;
+            color: #172a46;
+            border: 2px solid #172a46;
+            border-radius: 9px;
+            padding: 11px 18px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .inventory-sync-button:hover:not(:disabled) {
+            background: #f1f5f9;
+        }
+
+        .inventory-sync-button:disabled,
+        .inventory-add-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .inventory-success-banner {
+            background: #ecfdf5;
+            border: 1px solid #10b981;
+            color: #065f46;
+            padding: 14px 20px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            font-size: 0.95rem;
+            font-weight: 600;
+        }
+
+    /* Responsive inventory table and action controls */
+    .inventory-table-card {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .inventory-table-scroll {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto;
+        padding-bottom: 10px;
+    }
+
+    .inventory-table-scroll:focus-visible {
+        outline: 3px solid #172a46;
+        outline-offset: 4px;
+    }
+
+    .inventory-table {
+        min-width: 1000px;
+    }
+
+    .inventory-table td:nth-child(2) {
+        min-width: 125px;
+        overflow-wrap: anywhere;
+    }
+
+    .inventory-table td:nth-child(3) {
+        min-width: 140px;
+    }
+
+    .inventory-row-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        min-width: 220px;
+        gap: 8px;
+    }
+
+    .inventory-row-actions button {
+        width: 100%;
+        min-height: 44px;
+        white-space: normal;
+    }
+
+    .inventory-header {
+        flex-wrap: wrap;
+    }
+
+    .inventory-header-actions {
+        max-width: 100%;
+    }
+
+    .inventory-scroll-hint {
+        display: none;
+        color: #475569;
+        font-size: 0.85rem;
+        margin-bottom: 12px;
+    }
+
+    @@media (max-width: 1250px) {
+        .inventory-scroll-hint {
+            display: block;
+        }
+    }
+
+    @@media (max-width: 700px) {
+        .inventory-manager {
+            padding: 24px 4%;
+        }
+
+        .inventory-table-card,
+        .inventory-form-card {
+            padding: 16px;
+        }
+
+        .inventory-header-actions {
+            width: 100%;
+        }
+
+        .inventory-header-actions button {
+            flex: 1 1 100%;
+        }
+
+        .inventory-table-heading,
+        .inventory-form-actions {
+            flex-wrap: wrap;
+        }
+
+        .inventory-summary-card strong {
+            font-size: 1.75rem;
+        }
+    }
+
+
+    /* Responsive product cards */
+    @@media (max-width: 1250px) {
+        .inventory-scroll-hint {
+            display: none;
+        }
+
+        .inventory-table-scroll {
+            overflow: visible;
+        }
+
+        .inventory-table {
+            display: block;
+            min-width: 0;
+            width: 100%;
+        }
+
+        .inventory-table thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+
+        .inventory-table tbody {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+            gap: 16px;
+        }
+
+        .inventory-table tbody tr {
+            display: block;
+            min-width: 0;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 16px;
+            background: #fff;
+        }
+
+        .inventory-table tbody td {
+            display: block;
+            min-width: 0 !important;
+            padding: 6px 0;
+            border: none;
+            overflow-wrap: anywhere;
+        }
+
+        .inventory-product-cell {
+            min-width: 0;
+        }
+
+        .inventory-table td:nth-child(2)::before {
+            content: "SKU: ";
+            font-weight: 600;
+        }
+
+        .inventory-table td:nth-child(4)::before {
+            content: "Price: ";
+            font-weight: 600;
+        }
+
+        .inventory-table td:nth-child(5)::before {
+            content: "Quantity: ";
+            font-weight: 600;
+        }
+
+        .inventory-row-actions {
+            min-width: 0;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .inventory-table tbody tr:has(td[colspan]) {
+            grid-column: 1 / -1;
+        }
+
+        .inventory-table td[colspan] img {
+            max-width: 100%;
+        }
+    }
+
+    @@media (max-width: 700px) {
+        .inventory-table tbody {
+            grid-template-columns: 1fr;
+        }
+    }
+
+
+    #product-name {
+        scroll-margin-top: 220px;
+    }
+
+    .inventory-save-button:disabled,
+    .inventory-cancel-button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+</style>

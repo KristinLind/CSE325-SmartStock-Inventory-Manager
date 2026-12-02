@@ -139,8 +139,11 @@
         error = null;
         try
         {
+            var wasEditing = product.Id != 0;
             await Products.SaveAsync(product);
-            Nav.NavigateTo("products");
+            Nav.NavigateTo(wasEditing
+                ? "products?saved=updated"
+                : "products?saved=added");
         }
         catch (InvalidOperationException ex)
         {
