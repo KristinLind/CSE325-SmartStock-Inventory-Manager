@@ -19,7 +19,7 @@
                         class="btn btn-outline-secondary"
                         disabled="@(isLoading || isSyncing)"
                         @onclick="SyncDummyJsonAsync">
-                    @(isSyncing ? "Syncing DummyJSON..." : "Sync DummyJSON")
+                    @(isSyncing ? "Importing products..." : "Import DummyJSON Products")
                 </button>
                 <a class="btn btn-primary" href="products/new">+ Add product</a>
             </div>
@@ -36,6 +36,15 @@
             <span><strong>Read-Only View:</strong> You can browse and filter products. Sign in to add, edit, or delete
                 products.</span>
                 <a class="btn btn-sm btn-warning fw-bold" href="login?returnUrl=/products">Sign In</a>
+            </div>
+        }
+
+        @if (Auth.IsAuthenticated && (Saved == "updated" || Saved == "added"))
+        {
+            <div class="alert alert-success" role="status">
+                @(Saved == "updated"
+                    ? "Product updated successfully."
+                    : "Product added successfully.")
             </div>
         }
 
@@ -144,6 +153,9 @@
     </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "saved")]
+    public string? Saved { get; set; }
+
     private List<Product> items = new();
     private List<Category> categories = new();
     private string search = "";
@@ -208,9 +220,9 @@
         try
         {
             var result = await DummyJsonSvc.SyncKitchenProductsAsync();
-            syncMessage = result.AddedCount == 0 && result.UpdatedCount == 0
-                ? $"DummyJSON kitchen catalog is already up to date ({result.TotalFetched} products checked)."
-                : $"Synced DummyJSON kitchen products: {result.AddedCount} added, {result.UpdatedCount} updated, {result.SkippedCount} unchanged.";
+            syncMessage = result.AddedCount == 0
+                ? $"No new products added. {result.TotalFetched} products checked, {result.SkippedCount} skipped. Existing inventory was preserved."
+                : $"Import complete: {result.AddedCount} new products added, {result.SkippedCount} skipped. Existing inventory was preserved.";
 
             categories = await CategorySvc.GetAllAsync();
             await LoadAsync();

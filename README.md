@@ -70,7 +70,7 @@ CSE325-SmartStock-Inventory-Manager/
 ├── Services/
 │   ├── AuthService.cs               # User sign-in, registration, and session management
 │   ├── CategoryService.cs           # Category CRUD operations
-│   ├── DummyJsonProductService.cs   # DummyJSON kitchen-accessories API sync service
+│   ├── DummyJsonProductService.cs   # DummyJSON kitchen-accessories API import service
 │   ├── ProductService.cs            # Product CRUD, filtering, and summary stats
 │   └── SaleService.cs               # Sales recording and revenue calculation
 └── SmartStock.Web/
@@ -128,19 +128,27 @@ Once the server starts, open your browser and navigate to:
 > **Note on Database Setup:** No manual migration step is required to start the app. On startup, `Program.cs` calls `db.Database.EnsureCreated()` and `AuthService.EnsureSeedDataAsync()`, which automatically creates all tables in Neon PostgreSQL (or SQLite), seeds the product categories and initial kitchen inventory items, and creates a default demo account.
 
 ### 7. Authentication & Demo Credentials
-SmartStock allows **public read-only browsing** of the dashboard, inventory, products, categories, and sales history. Signing in is required to **add, edit, or delete** products/categories, **sync products from DummyJSON**, or **record sales**.
+SmartStock allows **public read-only browsing** of the dashboard, inventory, products, categories, and sales history. Signing in is required to **add, edit, or delete** products/categories, **import products from DummyJSON**, or **record sales**.
 
 You can register a new account at `/login` (or `/register`), or sign in immediately using the seeded demo account:
 **Administrator Access:** Login credentials are provided privately to authorized team members and are not published in this repository.
 
-## DummyJSON Kitchen Product Sync
+## DummyJSON Kitchen Product Import
 
-SmartStock integrates with the [DummyJSON](https://dummyjson.com) Products API (`GET https://dummyjson.com/products/category/kitchen-accessories?limit=0`) to expand and update the kitchen product catalog:
+SmartStock integrates with the DummyJSON Products API to expand its kitchen inventory.
 
-- **How to use:** Sign in and click **Sync DummyJSON** on either the **Products** (`/products`) or **Inventory** (`/inventory`) page.
-- **Kitchen-only scope:** Only items from DummyJSON's `kitchen-accessories` category are fetched and mapped automatically into SmartStock's four kitchen categories (`Kitchen Appliances`, `Cookware`, `Food Storage and Organization`, and `Utensils and Accessories`).
-- **Safe upsert by SKU:** New SKUs are added with a default reorder level of `5` and their DummyJSON thumbnail image. Existing matching SKUs are updated when name, price, stock, category, or image changes, while custom products and sales history remain untouched.
-- **Auth & error handling:** Syncing requires an authenticated session, and network/API errors are handled gracefully with clear feedback in the UI.
+- **How to use:** Sign in and click **Import DummyJSON Products** on the Products or Inventory page.
+- **Category mapping:** The current 30 API products are mapped into SmartStock's four existing kitchen categories.
+- **Persistent storage:** Imported products are saved to the configured database using Entity Framework Core.
+- **Non-destructive import:** Only new SKUs are added. Existing products, prices, quantities, images, categories, reorder levels, and sales history are preserved.
+- **Duplicate protection:** Repeated imports skip existing SKUs without resetting inventory quantities.
+- **Product validation:** Invalid records are skipped. New products receive a default reorder level of 5.
+- **Category protection:** All four required categories must exist before importing.
+- **Error handling:** Authentication is required, and network and database errors receive user-friendly feedback.
+- **Concurrent imports:** An application-level lock prevents overlapping imports within the same server instance.
+- **Database compatibility:** No database schema changes are required.
+
+DummyJSON provides sample product data rather than a live supplier inventory feed.
 
 ## Deploying on Render
 
