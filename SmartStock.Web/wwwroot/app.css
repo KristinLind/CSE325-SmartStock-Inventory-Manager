@@ -67,6 +67,7 @@ h1:focus {
 :root {
     --midnight: #172A46;
     --tomato: #F04438;
+    --tomato-accessible: #B82D24;
     --saffron: #FFC857;
     --warm-tan: #EAE6E1;
     --white: #FFFFFF;
@@ -90,7 +91,7 @@ h1:focus {
 }
 
 .dashboard-eyebrow {
-    color: var(--tomato);
+    color: var(--tomato-accessible);
     font-size: 13px;
     font-weight: 800;
     letter-spacing: 2px;
@@ -147,7 +148,7 @@ h1:focus {
 }
 
 .tomato-text {
-    color: var(--tomato);
+    color: var(--tomato-accessible);
 }
 
 .stat-accent {
@@ -192,7 +193,7 @@ h1:focus {
 }
 
 .section-heading span {
-    color: var(--tomato);
+    color: var(--tomato-accessible);
     font-weight: 700;
 }
 
@@ -341,7 +342,7 @@ h1:focus {
 
 .hero-tagline {
     display: inline-block;
-    background: #F04438;
+    background: var(--tomato-accessible);
     color: white;
     padding: 10px 18px;
     border-radius: 8px;
